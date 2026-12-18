@@ -21,7 +21,7 @@ package = {
                     CN     = "https://gitcode.com/mcpp-res/mysql-connector-cpp/releases/download/26.7.0/mysql-connector-cpp-26.7.0.tar.gz",
                 },
                 sha256 = "b2299862eefc33fd71c0aac68328305671805fc955e6bd2578ef205c10f98550",
-                revision = 5,
+                revision = 6,
             },
         },
         macosx = {
@@ -216,6 +216,14 @@ function install()
             'set "CMAKE_BUILD_PARALLEL_LEVEL=' .. jobs .. '"',
             [=[if not defined VSCMD_VER for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"]=],
         }
+        -- Generate the lite schemas before Ninja resolves protoc's input paths.
+        local lite = 'file(MAKE_DIRECTORY "${LITE}")'
+        replace(path.join(src, "cdk/protocol/mysqlx/CMakeLists.txt"), lite, lite .. [=[
+
+  set(src "${CMAKE_CURRENT_SOURCE_DIR}/${PROTOCOL}")
+  set(tgt "${LITE}")
+  include("${CMAKE_CURRENT_SOURCE_DIR}/make_lite_pb.cmake")
+]=])
         local link = "target_link_libraries(${TARGET} PRIVATE ${ARGN})"
         replace(path.join(src, "cmake/libutils.cmake"), link, link .. "\n" .. merge)
         local imported = "add_library(ext::${name} INTERFACE IMPORTED GLOBAL)"
