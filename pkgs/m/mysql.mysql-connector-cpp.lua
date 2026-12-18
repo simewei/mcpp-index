@@ -21,7 +21,7 @@ package = {
                     CN     = "https://gitcode.com/mcpp-res/mysql-connector-cpp/releases/download/26.7.0/mysql-connector-cpp-26.7.0.tar.gz",
                 },
                 sha256 = "b2299862eefc33fd71c0aac68328305671805fc955e6bd2578ef205c10f98550",
-                revision = 3,
+                revision = 4,
             },
         },
         macosx = {
@@ -236,8 +236,11 @@ function install()
     local script = path.join(prefix, windows and "build.bat" or "build.sh")
     local logf = path.join(prefix, "mcpp_mysql_connector_cpp_build.log")
     local separator = windows and "\r\nif errorlevel 1 exit /b 1\r\n" or "\n"
+    -- Keep vcvars and its child processes out of the CMake log.
     for i, command in ipairs(commands) do
-        commands[i] = command .. " >> " .. quote(logf) .. " 2>&1"
+        if command:sub(1, 1) == '"' then
+            commands[i] = command .. " >> " .. quote(logf) .. " 2>&1"
+        end
     end
     io.writefile(script, table.concat(commands, separator) .. "\n")
     local run = windows and "cmd /c " or "bash "
