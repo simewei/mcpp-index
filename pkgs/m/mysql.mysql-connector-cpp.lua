@@ -21,7 +21,7 @@ package = {
                     CN     = "https://gitcode.com/mcpp-res/mysql-connector-cpp/releases/download/26.7.0/mysql-connector-cpp-26.7.0.tar.gz",
                 },
                 sha256 = "b2299862eefc33fd71c0aac68328305671805fc955e6bd2578ef205c10f98550",
-                revision = 4,
+                revision = 5,
             },
         },
         macosx = {
@@ -205,9 +205,13 @@ function install()
     -- The external build drops the count after --parallel. Limit nested jobs.
     replace(path.join(src, "cdk/cmake/dependency.cmake"), "-DOPTS=${build_opt}", "-DOPTS=")
     if windows then
+        -- Protobuf object paths exceed MAX_PATH under the nested xlings source tree.
+        build = quote("%MYSQL_CPP_BUILD%")
         local ninja = pkginfo.build_dep("xim:ninja")
         options = options .. " -G Ninja -DCMAKE_MAKE_PROGRAM=" .. quote(path.join(ninja.path, "ninja.exe"))
         commands = {
+            'set "MYSQL_CPP_BUILD=%TEMP%\\mcpp-mysql-%RANDOM%-%RANDOM%"',
+            'mkdir ' .. build,
             'set "PATH=' .. ninja.path .. ';%PATH%"',
             'set "CMAKE_BUILD_PARALLEL_LEVEL=' .. jobs .. '"',
             [=[if not defined VSCMD_VER for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"]=],
@@ -233,6 +237,9 @@ function install()
     for _, component in ipairs({"XDevAPIDev", "JDBCDev"}) do
         table.insert(commands, cmake .. " --install " .. build .. " --component " .. component)
     end
+    if windows then
+        table.insert(commands, 'rmdir /s /q ' .. build)
+    end
     local script = path.join(prefix, windows and "build.bat" or "build.sh")
     local logf = path.join(prefix, "mcpp_mysql_connector_cpp_build.log")
     local separator = windows and "\r\nif errorlevel 1 exit /b 1\r\n" or "\n"
@@ -247,7 +254,12 @@ function install()
     local ok = os.exec(run .. quote(script))
     local archive = windows and "mysqlcppconnx-static.lib" or "libmysqlcppconnx-static.a"
     if not ok or not os.isfile(path.join(prefix, "lib", archive)) then
-        log.error("mysql.mysql-connector-cpp: %s", (io.readfile(logf) or ""):sub(-3000))
+        local output = io.readfile(logf) or ""
+        local first = output:find("FAILED:", 1, true) or output:find("CMake Error", 1, true)
+        local message = first and output:sub(first):gsub("[^\n]+", function(line)
+            return line:sub(1, 280)
+        end):sub(1, 2800) or output:sub(-2800)
+        log.error("mysql.mysql-connector-cpp: %s", message)
         return false
     end
     io.writefile(path.join(prefix, "connector.cppm"), module_source)
