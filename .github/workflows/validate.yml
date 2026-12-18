@@ -1750,7 +1750,7 @@ jobs:
           # play. That is the whole reason this list is in CI and not in a
           # descriptor; it is not a convenience.
           #
-          # `mysql-connector-cpp`: the package builds STATIC libraries with
+          # Both MySQL packages build static libraries with
           # CMake and the system compiler, so `std::__cxx11::` crosses the
           # boundary and a libc++ consumer fails at link:
           #
@@ -1777,7 +1777,7 @@ jobs:
             kept=""
             for m in $mine; do
               case "$m" in
-                mysql-connector-cpp)
+                libmysqlclient|mysql-connector-cpp|mysql-connector-cpp-jdbc)
                   echo "skipping '$m' on the llvm leg: static libs are built" \
                        "against the system stdlib; see the comment above" ;;
                 *) kept="$kept $m" ;;
@@ -2095,15 +2095,6 @@ jobs:
         if: contains(format(' {0} ', env.MEMBERS), ' godot-math ') && matrix.toolchain == 'default'
         shell: bash
         run: python3 tests/mwrap/check_installed_template.py --mcpp "$MCPP" --package mcpplibs.mwrap.godot_cpp
-
-      - name: Report temporarily untestable consumers of the unavailable MySQL source
-        shell: bash
-        run: |
-          if [[ "$RUNNER_OS" == Windows ]]; then
-            python tests/autoupdate/source_outage.py members
-          else
-            python3 tests/autoupdate/source_outage.py members
-          fi
 
       - name: Install nanodbc macOS development headers
         if: runner.os == 'macOS' && contains(format(' {0} ', env.MEMBERS), ' nanodbc ')
