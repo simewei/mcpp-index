@@ -14,7 +14,7 @@ package = {
             ["8.4.6"] = {
                 url = "https://gitcode.com/wellwei/libmysqlclient/releases/download/8.4.6/libmysqlclient-8.4.6.tar.gz",
                 sha256 = "536300b0a5f5bbc6a28877dda1fa4e54ae646ad88d9a611fef22c0e39549bc84",
-                revision = 3,
+                revision = 4,
             },
         },
         macosx = { ref = "linux", deps = { "compat:openssl@3.5.9", "xim:cmake@latest" } },
@@ -30,7 +30,8 @@ package = {
         deps = { ["compat.openssl"] = "3.5.9" },
         linux = {
             requires = { "mcpp:c++-abi=libstdc++" },
-            ldflags = { "-Llib", "-l:libmysqlclient.a", "-lresolv" },
+            -- JDBC can put OpenSSL before mysqlclient. GNU ld scans archives left to right.
+            ldflags = { "-Llib", "-l:libmysqlclient.a", "-Wl,-l:libssl.a,-l:libcrypto.a", "-lresolv" },
         },
         macosx = {
             requires = { "mcpp:c++-abi=libc++" },
@@ -90,14 +91,18 @@ function install()
     local logfile = path.join(prefix, "mcpp_mysqlclient_build.log")
     local script = path.join(prefix, windows and "build.bat" or "build.sh")
     local separator = windows and "\r\nif errorlevel 1 exit /b 1\r\n" or " &&\n"
+    -- Keep vcvars and its child processes out of the CMake log.
     for i, command in ipairs(commands) do
-        commands[i] = command .. " >> " .. quote(logfile) .. " 2>&1"
+        if command:sub(1, 1) == '"' then
+            commands[i] = command .. " >> " .. quote(logfile) .. " 2>&1"
+        end
     end
     io.writefile(script, table.concat(commands, separator) .. "\n")
-    local ok = os.exec((windows and "cmd /c " or "bash ") .. quote(script))
+    local run = windows and "cmd /c " or "bash "
+    local ok = os.exec(run .. quote(script))
     local archive = path.join(prefix, "lib", windows and "mysqlclient.lib" or "libmysqlclient.a")
     if not ok or not os.isfile(archive) then
-        log.error("mysql.libmysqlclient: %s", io.readfile(logfile):sub(-3000))
+        log.error("mysql.libmysqlclient: %s", (io.readfile(logfile) or ""):sub(-3000))
         return false
     end
     -- These waitid constants in the 8.4.6 archive come from Darwin headers.
